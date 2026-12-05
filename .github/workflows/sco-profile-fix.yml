@@ -1,0 +1,75 @@
+name: SCO Steam profile overread fix
+on:
+  push:
+    branches: [sco-steam-profile-fix-v1]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch corrected launcher baseline and apply reviewed source overlay
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest 'https://github.com/senjuchiwa974-hub/ultimate-revolution-updates/releases/download/sco-koto-v0.9.1/SCO-KOTO-EDITION-0.9.1-Sources.zip' -OutFile baseline.zip
+          if ((Get-FileHash baseline.zip -Algorithm SHA256).Hash.ToLower() -ne 'e385afaccdad487e1ebbde07421975a396953a3754c9249549d28cfa987282f7') { throw 'Baseline hash mismatch' }
+          Expand-Archive baseline.zip -DestinationPath build
+          $destination = 'build/SCO-KOTO-0.9.1'
+          Copy-Item profile-fix/profile_fix*.py $destination/
+          Copy-Item profile-fix/patch_manifest.json $destination/
+          Copy-Item profile-fix/README-PROFILS.md $destination/
+          Copy-Item profile-fix/VALIDATION.json $destination/
+          Copy-Item profile-fix/tests/*.py $destination/tests/
+          Copy-Item profile-fix/launcher-overlay/*.py $destination/ -Force
+          if ((Get-FileHash "$destination/assets/hud/KotoHud.addon64" -Algorithm SHA256).Hash.ToLower() -ne '66b71fc4f8b6a55685980a6b3f0af6c229eca7439b7f09ad4ee8fc2110faa1f8') { throw 'Corrected HUD was changed' }
+      - name: Install build dependencies
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m pip install -r requirements-sco.txt
+      - name: Test repaired copy against inaccessible pages and run launcher regression tests
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m unittest discover -s tests -v
+      - name: Build explicit repair and restore tool
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m PyInstaller --noconfirm --onefile --windowed --uac-admin --name SCO-Reparer-Profils --icon assets/sco.ico --add-data "patch_manifest.json;." profile_fix_gui.py
+      - name: Build compatible launcher with unchanged HUD
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m PyInstaller --noconfirm --onefile --windowed --additional-hooks-dir packaging-hooks --name SCO-KOTO-Profils --icon assets/sco.ico --add-data "assets;assets" --add-data "patch_manifest.json;." sco_launcher.py
+      - name: Package reversible test candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force candidate,portable | Out-Null
+          Copy-Item build/SCO-KOTO-0.9.1/dist/SCO-Reparer-Profils.exe portable/
+          Copy-Item build/SCO-KOTO-0.9.1/dist/SCO-KOTO-Profils.exe portable/
+          Copy-Item profile-fix/README-PROFILS.md portable/
+          Compress-Archive portable/* candidate/SCO-Correctif-Profils-Steam-Windows.zip
+          $source = 'build/SCO-KOTO-0.9.1'
+          Remove-Item "$source/dist","$source/build" -Recurse -Force
+          Get-ChildItem $source -Directory -Recurse -Filter __pycache__ | Remove-Item -Recurse -Force
+          Get-ChildItem $source -Filter '*.spec' | Remove-Item
+          Compress-Archive $source candidate/SCO-Correctif-Profils-Steam-Sources.zip
+          Copy-Item profile-fix/README-PROFILS.md candidate/
+          Copy-Item profile-fix/patch_manifest.json candidate/
+          Get-ChildItem candidate -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content candidate/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sco-steam-profile-fix
+          path: candidate/
+      - name: Publish isolated candidate without touching the stable feed
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'sco-steam-profile-fix-v1-build-' + $env:GITHUB_RUN_NUMBER
+          gh release view $tag --repo "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -eq 0) { throw 'Candidate already exists; no overwrite.' }
+          $assets = (Get-ChildItem candidate -File).FullName
+          gh release create $tag @assets --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "SCO - correctif experimental du crash profils Steam" --notes "Cible NSUNSC.exe + 0x10BAD24 : copie bornée et terminée du pseudo Steam. Outil explicite, sauvegarde complète et restauration, deux empreintes vérifiées. Tests Windows avec pages mémoire inaccessibles ; validation dans le jeu encore nécessaire. Modifie l’exécutable uniquement après clic Appliquer. Launcher compatible inclus, HUD corrigé 0.9.1 inchangé. Aucun changement de netcode ni du canal stable."
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate publication failed' }

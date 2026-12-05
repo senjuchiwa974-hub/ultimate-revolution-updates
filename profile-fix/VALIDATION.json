@@ -1,0 +1,11 @@
+{
+  "version": "0.9.1-profils1",
+  "fault_offset_confirmed_by_event_log": "0x10bad24",
+  "original_binary_sha256": "cecf0405b5ac00b9b9c95e8ff594bde5f8543413b6308f74991c701218b20d1e",
+  "patched_binary_sha256": "0bbe3eb335bf5593bbc4d6d522495f06603e363b13413f20629ff85b3f8e7be0",
+  "local_full_sample_transform_and_reverse": "passed",
+  "game_executable_distributed": false,
+  "native_hud_changed": false,
+  "runtime_in_game": "not tested",
+  "stable_update_feed_changed": false
+}

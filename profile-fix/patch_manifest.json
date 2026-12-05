@@ -1,0 +1,13 @@
+{
+  "original_sha256": "cecf0405b5ac00b9b9c95e8ff594bde5f8543413b6308f74991c701218b20d1e",
+  "patched_sha256": "0bbe3eb335bf5593bbc4d6d522495f06603e363b13413f20629ff85b3f8e7be0",
+  "size": 38092288,
+  "code_offset": 17539353,
+  "code_rva": 17542425,
+  "old_code_hex": "488b5c24300f10000f11070f1048100f114f10c64720004883c4205fc3cccccccccccccccccccc",
+  "new_code_hex": "49904c89c2b9200000008a0248ffc2aa84c0e0f631c0f3aa88074990488b5c24304883c4205fc3",
+  "pdata_offset": 36009384,
+  "old_pdata_hex": "f0ac0b0136ad0b0124c1ec01",
+  "new_pdata_hex": "f0ac0b0140ad0b0124c1ec01",
+  "new_function_end_rva": 17542464
+}
