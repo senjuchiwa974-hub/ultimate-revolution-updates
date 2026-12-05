@@ -58,8 +58,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          gh release view sco-online-diagnostic-v1 --repo "$env:GITHUB_REPOSITORY" *> $null
+          $tag = 'sco-online-diagnostic-v1-build-' + $env:GITHUB_RUN_NUMBER
+          gh release view $tag --repo "$env:GITHUB_REPOSITORY" *> $null
           if ($LASTEXITCODE -eq 0) { throw 'Candidate already exists; inspect before replacing it.' }
           $assets = (Get-ChildItem candidate -File).FullName
-          gh release create sco-online-diagnostic-v1 @assets --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "SCO KOTO - diagnostic online experimental" --notes "Base 0.9.1 corrigée, addon natif conservé à l’identique. Sonde de synchronisation en lecture seule, valeurs expérimentales non validées en combat. Rapport premier plan/arrière-plan et écritures regroupées. Aucun réglage du netcode, aucun rollback. Version portable séparée ; canal stable inchangé."
+          gh release create $tag @assets --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "SCO KOTO - diagnostic online experimental" --notes "Base 0.9.1 corrigée, addon natif conservé à l’identique. Sonde de synchronisation en lecture seule, valeurs expérimentales non validées en combat. Rapport premier plan/arrière-plan et écritures regroupées. Aucun réglage du netcode, aucun rollback. Version portable séparée ; canal stable inchangé."
           if ($LASTEXITCODE -ne 0) { throw 'Candidate publication failed' }
