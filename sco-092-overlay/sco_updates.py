@@ -34,7 +34,7 @@ def update_lock(root):
             else:
                 import fcntl
                 fcntl.flock(handle.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except OSError as error:raise UpdateError('Une autre mise � jour est d�j� en cours.') from error
+        except OSError as error:raise UpdateError('Une autre mise à jour est déjà en cours.') from error
         try:yield
         finally:
             handle.seek(0)
@@ -68,7 +68,7 @@ def integer(value, low, high):
 def package_url(url):
     p = urllib.parse.urlsplit(url)
     if p.scheme != 'https' or p.netloc != 'github.com' or not p.path.startswith(f'/{REPOSITORY}/releases/download/') or p.query or p.fragment:
-        raise UpdateError('Adresse de paquet non autoris�e.')
+        raise UpdateError('Adresse de paquet non autorisée.')
     return url
 
 def verify_manifest(raw, key):
@@ -80,12 +80,12 @@ def verify_manifest(raw, key):
         Ed25519PublicKey.from_public_bytes(key).verify(
             base64.b64decode(envelope['signature'], validate=True), canonical(manifest))
     except Exception as error:
-        raise UpdateError('Signature de mise � jour invalide.') from error
+        raise UpdateError('Signature de mise à jour invalide.') from error
     if manifest.get('schema') != 1 or manifest.get('product') != PRODUCT_ID or manifest.get('channel') != 'stable':
         raise UpdateError('Ce paquet ne concerne pas SCO KOTO EDITION stable.')
     if not re.fullmatch(r'\d{1,5}\.\d{1,5}\.\d{1,5}', manifest.get('version','')) or not integer(manifest.get('sequence'), 1, 2**31-1):
         raise UpdateError('Version invalide.')
-    if manifest.get('entry') != ENTRY: raise UpdateError('Point d'entr�e invalide.')
+    if manifest.get('entry') != ENTRY: raise UpdateError('Point d’entrée invalide.')
     package_url(manifest.get('url',''))
     if not integer(manifest.get('size'),1,MAX_PACKAGE) or not re.fullmatch('[a-f0-9]{64}',manifest.get('sha256','')):
         raise UpdateError('Empreinte de paquet invalide.')
@@ -94,7 +94,7 @@ def verify_manifest(raw, key):
     names=set(); total=0
     for f in files:
         name=safe_path(f['path'])
-        if name.casefold() in names or name.casefold() in ('release.json',): raise UpdateError('Fichier dupliqu� ou r�serv�.')
+        if name.casefold() in names or name.casefold() in ('release.json',): raise UpdateError('Fichier dupliqué ou réservé.')
         names.add(name.casefold())
         if not integer(f.get('size'),0,MAX_UNPACKED) or not re.fullmatch('[a-f0-9]{64}',f.get('sha256','')):
             raise UpdateError('Fichier sans empreinte valide.')
@@ -106,19 +106,19 @@ def fetch(url, limit, destination=None):
     if urllib.parse.urlsplit(url).scheme != 'https': raise UpdateError('HTTPS requis.')
     class HTTPSRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
-            if urllib.parse.urlsplit(newurl).scheme != 'https': raise UpdateError('Redirection non s�curis�e.')
+            if urllib.parse.urlsplit(newurl).scheme != 'https': raise UpdateError('Redirection non sécurisée.')
             return super().redirect_request(req, fp, code, msg, headers, newurl)
     request=urllib.request.Request(url, headers={'User-Agent':'SCO-KOTO-Launcher/0.5'})
     with urllib.request.build_opener(HTTPSRedirect()).open(request,timeout=30) as response:
         if destination is None:
             data=response.read(limit+1)
-            if len(data)>limit: raise UpdateError('R�ponse trop volumineuse.')
+            if len(data)>limit: raise UpdateError('Réponse trop volumineuse.')
             return data
         count=0
         with Path(destination).open('xb') as output:
             while chunk:=response.read(1024*1024):
                 count+=len(chunk)
-                if count>limit: raise UpdateError('T�l�chargement trop volumineux.')
+                if count>limit: raise UpdateError('Téléchargement trop volumineux.')
                 output.write(chunk)
 
 def digest(path):
@@ -144,13 +144,13 @@ def verify_install(folder, key):
     for f in m['files']:
         p=folder/f['path']
         if not p.resolve().is_relative_to(folder.resolve()) or p.is_symlink() or not p.is_file() or p.stat().st_size!=f['size'] or digest(p)!=f['sha256']:
-            raise UpdateError('Installation modifi�e ou incompl�te : '+f['path'])
+            raise UpdateError('Installation modifiée ou incomplète : '+f['path'])
     return m
 
 @serialized
 def install(root, archive, raw, key):
     root=Path(root); m=verify_manifest(raw,key); old=state(root)
-    if m['sequence']<=old['highest_sequence']: raise UpdateError('Version d�j� install�e ou ant�rieure.')
+    if m['sequence']<=old['highest_sequence']: raise UpdateError('Version déjà installée ou antérieure.')
     archive=Path(archive)
     if archive.stat().st_size!=m['size'] or digest(archive)!=m['sha256']: raise UpdateError('Paquet incomplet ou corrompu.')
     versions=root/'versions';versions.mkdir(parents=True,exist_ok=True)
@@ -163,7 +163,7 @@ def install(root, archive, raw, key):
                     safe_path(entry.filename.rstrip('/'));continue
                 name=safe_path(entry.filename)
                 kind=stat.S_IFMT(entry.external_attr>>16)
-                if kind not in (0,stat.S_IFREG) or name in seen or name not in expected: raise UpdateError('Entr�e ZIP inattendue.')
+                if kind not in (0,stat.S_IFREG) or name in seen or name not in expected: raise UpdateError('Entrée ZIP inattendue.')
                 seen.add(name); meta=expected[name]
                 if entry.file_size!=meta['size'] or entry.flag_bits & 1: raise UpdateError('Taille ZIP invalide.')
                 target=staging/name;target.parent.mkdir(parents=True,exist_ok=True)

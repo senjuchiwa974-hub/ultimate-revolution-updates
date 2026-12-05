@@ -98,19 +98,19 @@ class Launcher(tk.Tk):
         self.button(bar,'Retour',self.home).pack(side='right')
         self.label(self.body,'Version '+VERSION,13,RED).pack(anchor='w',pady=(12,3))
         self.label(self.body,'Modes separes : aucun patch disque NSUNSC.exe. Le correctif des profils Steam reste a valider.',10,MUTED,wraplength=500).pack(anchor='w',pady=(0,3))
-        self.label(self.body,'HUD : FPS, ping, ms/image, retard des commandes (- tant que non mesur�). ReShade 6.8.0 avec extensions requis pour le module natif.',11,wraplength=500).pack(anchor='w',pady=(0,4))
+        self.label(self.body,'HUD : FPS, ping, ms/image, retard des commandes (— tant que non mesuré). ReShade 6.8.0 avec extensions requis pour le module natif.',11,wraplength=500).pack(anchor='w',pady=(0,4))
         tk.Checkbutton(self.body, text='Synchronisation verticale', variable=self.sync,
                        bg=BG, command=self.save_sync).pack(anchor='w', pady=(0,6))
-        tk.Checkbutton(self.body, text='Souris libre entre les �crans', variable=self.free_mouse, bg=BG, command=self.save_features).pack(anchor='w')
-        tk.Checkbutton(self.body, text='Continuer en arri�re-plan (addon natif, exp�rimental)', variable=self.background, bg=BG, command=self.save_features).pack(anchor='w')
+        tk.Checkbutton(self.body, text='Souris libre entre les écrans', variable=self.free_mouse, bg=BG, command=self.save_features).pack(anchor='w')
+        tk.Checkbutton(self.body, text='Continuer en arrière-plan (addon natif, expérimental)', variable=self.background, bg=BG, command=self.save_features).pack(anchor='w')
         self.button(self.body,'Ouvrir les journaux de diagnostic',self.open_diagnostics).pack(anchor='w',pady=4)
         actions=tk.Frame(self.body,bg=BG)
         actions.pack(anchor='w')
-        self.button(actions,'V�rifier les mises � jour',self.check_update,True).pack(side='left')
+        self.button(actions,'Vérifier les mises à jour',self.check_update,True).pack(side='left')
         if self.pending:
             self.button(actions,'Installer '+self.pending[1]['version'],self.apply_update).pack(side='left',padx=6)
             self.label(self.body,self.pending[1].get('notes',''),10,MUTED,wraplength=500).pack(anchor='w')
-        self.button(self.body,'Version pr�c�dente',self.restore_previous).pack(anchor='w',pady=6)
+        self.button(self.body,'Version précédente',self.restore_previous).pack(anchor='w',pady=6)
 
     def save_features(self):
         try:
@@ -200,7 +200,7 @@ class Launcher(tk.Tk):
 
     def work(self,kind,fn):
         if self.busy:return
-        self.busy=True;self.status.set('Op�ration en cours.')
+        self.busy=True;self.status.set('Opération en cours…')
         def run():
             try:self.events.put((kind,fn(),None))
             except Exception as e:self.events.put((kind,None,e))
@@ -224,12 +224,12 @@ class Launcher(tk.Tk):
             while True:
                 kind,result,error=self.events.get_nowait();self.busy=False
                 if error:
-                    message='Aucune version SCO publi�e sur ce canal pour le moment.' if isinstance(error,urllib.error.HTTPError) and error.code==404 else str(error)
+                    message='Aucune version SCO publiée sur ce canal pour le moment.' if isinstance(error,urllib.error.HTTPError) and error.code==404 else str(error)
                     self.status.set(message);continue
                 if kind=='check':
-                    self.pending=result;self.updates();self.status.set('Nouvelle version v�rifi�e, pr�te � installer.' if result else 'Tu disposes de la derni�re version de ce canal.')
+                    self.pending=result;self.updates();self.status.set('Nouvelle version vérifiée, prête à installer.' if result else 'Tu disposes de la dernière version de ce canal.')
                 elif kind=='installed':
-                    self.pending=None;self.status.set('Version '+result['version']+' pr�te. Ferme et rouvre le launcher pour l'utiliser.')
+                    self.pending=None;self.status.set('Version '+result['version']+' prête. Ferme et rouvre le launcher pour l’utiliser.')
         except queue.Empty:pass
         self.after(100,self.poll)
     def close(self):

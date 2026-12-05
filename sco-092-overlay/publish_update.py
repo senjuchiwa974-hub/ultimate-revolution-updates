@@ -48,7 +48,7 @@ def main():
         sequence=max(SEQUENCE,current['sequence']+1)
         destination=folder/'signed'
         url=f'https://github.com/{REPOSITORY}/releases/download/{tag}/sco-koto-package.zip'
-        notes=('Separation des modes, verification de l'executable Steam et restauration des modules Koto. '
+        notes=('Separation des modes, verification de l’executable Steam et restauration des modules Koto. '
                'Aucun correctif des profils applique au jeu, aucun rollback reseau ajoute.')
         raw=build_release(source,destination,args.key,VERSION,sequence,url,notes)
         gh('release','upload',tag,str(destination/'sco-koto-package.zip'),str(destination/'sco-koto-latest.json'),'--clobber')

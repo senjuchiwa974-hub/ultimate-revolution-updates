@@ -46,8 +46,8 @@ var
 begin
   ExtractTemporaryFile('ReggaeOne-Regular.ttf');
   if AddFontResourceEx(ExpandConstant('{tmp}\ReggaeOne-Regular.ttf'), 16, 0) > 0 then WizardForm.Font.Name := 'Reggae One';
-  GamePage := CreateInputFilePage(wpWelcome, 'Storm Connections', 'S�lectionne le fichier original du jeu.', 'Choisis NSUNSC.exe dans le dossier du jeu install� par Steam.');
-  GamePage.Add('Ex�cutable du jeu', 'Storm Connections|NSUNSC.exe', '.exe');
+  GamePage := CreateInputFilePage(wpWelcome, 'Storm Connections', 'Sélectionne le fichier original du jeu.', 'Choisis NSUNSC.exe dans le dossier du jeu installé par Steam.');
+  GamePage.Add('Exécutable du jeu', 'Storm Connections|NSUNSC.exe', '.exe');
   if not RegQueryStringValue(HKLM32, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 1020790', 'InstallLocation', Dir) then
     RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 1020790', 'InstallLocation', Dir);
   GamePage.Values[0] := ExpandConstant('{param:GAMEEXE|' + AddBackslash(Dir) + 'NSUNSC.exe}');
@@ -57,10 +57,10 @@ function ValidateGame: String;
 var
   FileName: String;
 begin
-  Result := 'S�lectionne le fichier NSUNSC.exe original de Storm Connections.';
+  Result := 'Sélectionne le fichier NSUNSC.exe original de Storm Connections.';
   FileName := GamePage.Values[0];
   if (CompareText(ExtractFileName(FileName), 'NSUNSC.exe') <> 0) or not FileExists(FileName) then Exit;
-  Result := 'Cette version du jeu ne correspond pas � la version Steam prise en charge.';
+  Result := 'Cette version du jeu ne correspond pas à la version Steam prise en charge.';
   if CompareText(GetSHA256OfFile(FileName), 'cecf0405b5ac00b9b9c95e8ff594bde5f8543413b6308f74991c701218b20d1e') = 0 then Result := '';
 end;
 
