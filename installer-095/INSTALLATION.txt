@@ -1,0 +1,8 @@
+SCO KOTO EDITION 0.9.5 - Installation Windows
+
+Nouveaux joueurs : lancer Setup.exe, choisir NSUNSC.exe original dans Steam, puis ouvrir SCO KOTO EDITION.
+Alternative portable : extraire tout le ZIP dans un dossier utilisateur puis ouvrir SCO KOTO EDITION.exe. Le launcher utilise le chemin Steam détecté par défaut.
+Utilisateurs déjà installés : préférer Mises à jour dans le launcher. Le programme d'installation conserve votre version active existante.
+Le paquet du launcher est signé Ed25519 et vérifié au démarrage. Le programme d'installation Windows n'a pas de signature Authenticode.
+Une seule installation Steam est nécessaire. Le programme d'installation ne modifie aucun fichier du jeu.
+Le correctif expérimental des profils Steam reste à valider en jeu réel.

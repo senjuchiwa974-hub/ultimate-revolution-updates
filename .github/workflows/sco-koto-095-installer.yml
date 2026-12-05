@@ -1,0 +1,86 @@
+name: SCO KOTO 0.9.5 installer
+on:
+  push:
+    branches: [sco-koto-v0.9.5-installer]
+permissions:
+  contents: write
+concurrency:
+  group: sco-koto-095-installer
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve signed release and exact preview sources
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force downloads,payload,deliverables | Out-Null
+          gh release download sco-koto-v0.9.5 --repo "$env:GITHUB_REPOSITORY" --pattern 'sco-koto-package.zip' --pattern 'sco-koto-latest.json' --dir downloads
+          if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
+          if ((Get-FileHash downloads/sco-koto-latest.json).Hash.ToLower() -ne '302e565a815f54bc0b91ccfdf99778bc72d708145793586d5ab36759a5c599b5') { throw 'Unexpected signed manifest' }
+          gh release download sco-koto-v0.9.5-ui-preview-1 --repo "$env:GITHUB_REPOSITORY" --pattern 'SCO-KOTO-EDITION-0.9.5-preview-Sources.zip' --pattern SHA256SUMS.txt --dir downloads
+          if ($LASTEXITCODE -ne 0) { throw 'Source download failed' }
+          $sourceFile = 'SCO-KOTO-EDITION-0.9.5-preview-Sources.zip'
+          $matches = @(Get-Content downloads/SHA256SUMS.txt | Where-Object { $_.EndsWith('  ' + $sourceFile) })
+          if ($matches.Count -ne 1 -or (Get-FileHash "downloads/$sourceFile").Hash.ToLower() -ne ($matches[0] -split ' ')[0]) { throw 'Source hash mismatch' }
+          Expand-Archive "downloads/$sourceFile" -DestinationPath build
+          Copy-Item installer-095/sco_setup.iss build/SCO-KOTO-0.9.1/sco_setup.iss -Force
+      - name: Verify and install bundled signed payload
+        working-directory: build/SCO-KOTO-0.9.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install -r requirements-sco.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed' }
+          python -m unittest discover -s tests -q
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          python ../../installer-095/prepare_payload.py
+          if ($LASTEXITCODE -ne 0) { throw 'Payload verification failed' }
+      - name: Build verified-release bootstrap
+        working-directory: build/SCO-KOTO-0.9.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m PyInstaller --noconfirm --onefile --windowed --name 'SCO KOTO EDITION' --icon assets/sco.ico --add-data 'assets/update-trust.json;assets' sco_bootstrap.py
+          if ($LASTEXITCODE -ne 0) { throw 'Bootstrap compilation failed' }
+          Copy-Item 'dist/SCO KOTO EDITION.exe' ../../payload/
+      - name: Compile Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            choco install innosetup --version=6.6.1 -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup unavailable' }
+          }
+          $payload = (Resolve-Path payload).Path
+          $destination = (Resolve-Path deliverables).Path
+          Copy-Item installer-095/INSTALLATION.txt payload/
+          & $iscc "/DPayload=$payload" "/DDestination=$destination" 'build/SCO-KOTO-0.9.1/sco_setup.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+          if (!(Test-Path 'deliverables/SCO-KOTO-EDITION-0.9.5-Setup.exe')) { throw 'Missing setup' }
+          Compress-Archive -Path payload/* -DestinationPath 'deliverables/SCO-KOTO-EDITION-0.9.5-Portable.zip'
+          Copy-Item installer-095/INSTALLATION.txt deliverables/
+          Get-ChildItem deliverables -File | Get-FileHash | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content deliverables/INSTALLER-SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sco-koto-095-installers
+          path: deliverables/
+      - name: Add installers to existing stable release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assets = (Get-ChildItem deliverables -File).FullName
+          gh release upload sco-koto-v0.9.5 @assets --repo "$env:GITHUB_REPOSITORY"
+          if ($LASTEXITCODE -ne 0) { throw 'Upload failed' }
+          gh release view sco-koto-v0.9.5 --repo "$env:GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot verify assets' }
