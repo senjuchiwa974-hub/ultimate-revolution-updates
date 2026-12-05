@@ -1,0 +1,15 @@
+{
+  "version": "0.9.1-diag1",
+  "base_sources_sha256": "e385afaccdad487e1ebbde07421975a396953a3754c9249549d28cfa987282f7",
+  "python_tests_local": {
+    "discovered": 32,
+    "passed": 30,
+    "skipped_windows_only": 2
+  },
+  "native_addon_sha256": "66b71fc4f8b6a55685980a6b3f0af6c229eca7439b7f09ad4ee8fc2110faa1f8",
+  "native_addon_changed": false,
+  "diagnostic_runtime_in_game": "not tested",
+  "sync_profile_validation": "static disassembly and simulated memory tests only",
+  "network_settings_changed": false,
+  "rollback_enabled": false
+}
