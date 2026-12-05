@@ -13,6 +13,10 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from profile_fix import MANIFEST
 
 
+class RuntimeFunction(C.Structure):
+    _fields_=[('begin',C.c_uint32),('end',C.c_uint32),('unwind',C.c_uint32)]
+
+
 class Machine:
     def __init__(self,corrected=True):
         self.api=C.WinDLL('kernel32',use_last_error=True)
@@ -25,6 +29,10 @@ class Machine:
         self.api.GetCurrentProcess.restype=C.c_void_p
         self.api.FlushInstructionCache.argtypes=[C.c_void_p,C.c_void_p,C.c_size_t]
         self.api.FlushInstructionCache.restype=C.c_int
+        self.api.RtlAddFunctionTable.argtypes=[C.POINTER(RuntimeFunction),C.c_uint32,C.c_uint64]
+        self.api.RtlAddFunctionTable.restype=C.c_int
+        self.api.RtlDeleteFunctionTable.argtypes=[C.POINTER(RuntimeFunction)]
+        self.api.RtlDeleteFunctionTable.restype=C.c_int
         self.page=4096
         # All Windows x64 base page sizes supported by this binary are 4 KiB.
         self.code=self.api.VirtualAlloc(None,self.page,0x3000,0x04)
@@ -39,6 +47,14 @@ class Machine:
         tail=bytes.fromhex(MANIFEST['new_code_hex' if corrected else 'old_code_hex'])
         payload=prefix+tail
         C.memmove(self.code,payload,len(payload))
+        # Original UNWIND_INFO: save RBX at final RSP+48, allocate 32, push RDI.
+        # Without this a deliberate AV in generated non-leaf code cannot unwind
+        # into ctypes' SEH handler and Windows correctly fail-fasts instead.
+        unwind=bytes.fromhex('010a04000a3406000a320670')
+        C.memmove(self.code+0x100,unwind,len(unwind))
+        self.function_table=RuntimeFunction(0,len(payload),0x100)
+        if not self.api.RtlAddFunctionTable(C.byref(self.function_table),1,self.code):
+            raise C.WinError(C.get_last_error())
         if not self.api.VirtualProtect(self.code,self.page,0x20,C.byref(old)):
             raise C.WinError(C.get_last_error())
         self.api.FlushInstructionCache(self.api.GetCurrentProcess(),self.code,len(payload))
@@ -53,6 +69,7 @@ class Machine:
         return returned,address,output.raw
 
     def close(self):
+        self.api.RtlDeleteFunctionTable(C.byref(self.function_table))
         self.api.VirtualFree(self.code,0,0x8000)
         self.api.VirtualFree(self.source,0,0x8000)
 
@@ -92,14 +109,23 @@ class GuardPageTests(unittest.TestCase):
     def test_original_copy_reproduces_access_violation_in_child(self):
         result=subprocess.run([sys.executable,str(Path(__file__).resolve()),'--unsafe-child'],
                               capture_output=True,timeout=20)
-        self.assertEqual(result.returncode & 0xFFFFFFFF,0xC0000005,
+        self.assertEqual(result.returncode,73,
                          result.stdout.decode(errors='replace')+result.stderr.decode(errors='replace'))
+        self.assertIn('access violation reading',result.stderr.decode(errors='replace').lower())
 
 
 if __name__=='__main__':
     if '--unsafe-child' in sys.argv:
         C.windll.kernel32.SetErrorMode(0x8002)
         machine=Machine(corrected=False)
-        machine.call(b'A'*29+b'\0')  # 30 readable bytes; old second load crosses.
+        try:
+            machine.call(b'A'*29+b'\0')  # 30 readable bytes; old second load crosses.
+        except OSError as error:
+            sys.stderr.write(str(error))
+            if 'access violation reading' in str(error).lower():
+                sys.exit(73)  # ctypes catches the native read AV after valid unwind.
+            raise
+        finally:
+            machine.close()
         sys.exit(7)  # Reaching here means the expected failure was not reproduced.
     unittest.main()
