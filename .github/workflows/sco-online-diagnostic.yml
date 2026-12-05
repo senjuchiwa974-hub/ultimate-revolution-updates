@@ -1,0 +1,66 @@
+name: SCO online diagnostic candidate
+on:
+  push:
+    branches: [sco-online-diagnostic-v1]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify corrected 0.9.1 sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest 'https://github.com/senjuchiwa974-hub/ultimate-revolution-updates/releases/download/sco-koto-v0.9.1/SCO-KOTO-EDITION-0.9.1-Sources.zip' -OutFile baseline.zip
+          if ((Get-FileHash baseline.zip -Algorithm SHA256).Hash.ToLower() -ne 'e385afaccdad487e1ebbde07421975a396953a3754c9249549d28cfa987282f7') { throw 'Baseline hash mismatch' }
+          Expand-Archive baseline.zip -DestinationPath build
+          Copy-Item sco-diagnostic/* build/SCO-KOTO-0.9.1/ -Recurse -Force
+          $addon = 'build/SCO-KOTO-0.9.1/assets/hud/KotoHud.addon64'
+          if ((Get-FileHash $addon -Algorithm SHA256).Hash.ToLower() -ne '66b71fc4f8b6a55685980a6b3f0af6c229eca7439b7f09ad4ee8fc2110faa1f8') { throw 'Corrected addon changed' }
+      - name: Install build dependencies
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m pip install -r requirements-sco.txt
+      - name: Run Windows tests
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m unittest discover -s tests -v
+      - name: Build standalone Windows diagnostic launcher
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m PyInstaller --noconfirm --onefile --windowed --additional-hooks-dir packaging-hooks --name SCO-KOTO-Diagnostic --icon assets/sco.ico --add-data "assets;assets" sco_launcher.py
+      - name: Package portable diagnostic and complete sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force candidate,portable | Out-Null
+          Copy-Item build/SCO-KOTO-0.9.1/dist/SCO-KOTO-Diagnostic.exe portable/
+          Copy-Item sco-diagnostic/README-ONLINE-DIAGNOSTIC.md portable/
+          Compress-Archive portable/* candidate/SCO-KOTO-Online-Diagnostic-Windows.zip
+          $source = 'build/SCO-KOTO-0.9.1'
+          Remove-Item "$source/dist","$source/build" -Recurse -Force
+          Get-ChildItem $source -Directory -Recurse -Filter __pycache__ | Remove-Item -Recurse -Force
+          Get-ChildItem $source -Filter '*.spec' | Remove-Item
+          Compress-Archive $source candidate/SCO-KOTO-Online-Diagnostic-Sources.zip
+          Copy-Item sco-diagnostic/README-ONLINE-DIAGNOSTIC.md candidate/
+          Copy-Item sco-diagnostic/NETWORK-MAP.md candidate/
+          Get-ChildItem candidate -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content candidate/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sco-online-diagnostic-windows
+          path: candidate/
+      - name: Publish isolated test candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'sco-online-diagnostic-v1-build-' + $env:GITHUB_RUN_NUMBER
+          gh release view $tag --repo "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -eq 0) { throw 'Candidate already exists; inspect before replacing it.' }
+          $assets = (Get-ChildItem candidate -File).FullName
+          gh release create $tag @assets --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "SCO KOTO - diagnostic online experimental" --notes "Base 0.9.1 corrigée, addon natif conservé à l’identique. Sonde de synchronisation en lecture seule, valeurs expérimentales non validées en combat. Rapport premier plan/arrière-plan et écritures regroupées. Aucun réglage du netcode, aucun rollback. Version portable séparée ; canal stable inchangé."
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate publication failed' }
