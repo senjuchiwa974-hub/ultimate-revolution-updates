@@ -1,0 +1,23 @@
+name: SCO KOTO 0.9.4 signed publication
+on:
+  push:
+    branches: [sco-koto-v0.9.4-publish]
+permissions:
+  contents: write
+concurrency:
+  group: sco-koto-094-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography
+      - name: Prepare or activate signed update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python publication/094/publish.py
