@@ -1,0 +1,53 @@
+name: SCO KOTO Windows candidate
+on:
+  push:
+    branches: [sco-koto-0.9.0]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Extract reviewed source archive
+        shell: pwsh
+        run: Expand-Archive releases/SCO-KOTO-0.9.0-Sources.zip -DestinationPath build
+      - name: Install build dependencies
+        working-directory: build/SCO-KOTO-0.9.0
+        run: python -m pip install -r requirements-sco.txt
+      - name: Run Windows tests
+        working-directory: build/SCO-KOTO-0.9.0
+        run: python -m unittest discover -s tests -v
+      - name: Build Windows launcher
+        working-directory: build/SCO-KOTO-0.9.0
+        run: python -m PyInstaller --noconfirm --onefile --windowed --additional-hooks-dir packaging-hooks --name SCO-KOTO --icon assets/sco.ico --add-data "assets;assets" sco_launcher.py
+      - name: Build Windows bootstrap
+        working-directory: build/SCO-KOTO-0.9.0
+        run: python -m PyInstaller --noconfirm --onefile --windowed --name "SCO KOTO EDITION" --icon assets/sco.ico --add-data "assets/update-trust.json;assets" sco_bootstrap.py
+      - name: Prepare unsigned candidate
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force candidate | Out-Null
+          Compress-Archive 'build/SCO-KOTO-0.9.0/dist/SCO-KOTO.exe' candidate/sco-koto-package.zip
+          Copy-Item 'build/SCO-KOTO-0.9.0/dist/SCO KOTO EDITION.exe' candidate/
+          Copy-Item releases/SCO-KOTO-0.9.0-Sources.zip candidate/
+          Copy-Item 'build/SCO-KOTO-0.9.0/README-HUD-ALT-TAB.md' candidate/
+          Get-ChildItem candidate -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content candidate/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sco-koto-0.9.0-windows-unsigned
+          path: candidate/
+      - name: Publish candidate without changing the automatic feed
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view sco-koto-v0.9.0 --repo "$env:GITHUB_REPOSITORY" *> $null
+          if ($LASTEXITCODE -eq 0) { throw 'Release already exists; inspect it rather than overwriting it.' }
+          $assets = (Get-ChildItem candidate -File).FullName
+          gh release create sco-koto-v0.9.0 @assets --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "SCO KOTO EDITION 0.9.0 - candidat Windows" --notes "Build Windows automatique. HUD v2, journaux de diagnostic et focus experimental. Retard des commandes non instrumente ; aucun rollback reseau. Paquet non signe : la cle reste sur le PC du proprietaire. Le canal sco-koto-stable n'est pas modifie. Executer Publier-MiseAJour.cmd localement pour signer et activer la mise a jour."
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed.' }
