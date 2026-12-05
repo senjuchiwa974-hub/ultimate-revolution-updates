@@ -1,0 +1,62 @@
+name: SCO KOTO 0.9.2 mode separation preview
+on:
+  push:
+    branches: [sco-koto-v0.9.2-preview]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch verified 0.9.1 source baseline
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest 'https://github.com/senjuchiwa974-hub/ultimate-revolution-updates/releases/download/sco-koto-v0.9.1/SCO-KOTO-EDITION-0.9.1-Sources.zip' -OutFile baseline.zip
+          if ((Get-FileHash baseline.zip -Algorithm SHA256).Hash.ToLower() -ne 'e385afaccdad487e1ebbde07421975a396953a3754c9249549d28cfa987282f7') { throw 'Baseline hash mismatch' }
+          Expand-Archive baseline.zip -DestinationPath build
+          Copy-Item sco-092-overlay/* build/SCO-KOTO-0.9.1/ -Recurse -Force
+          if ((Get-FileHash 'build/SCO-KOTO-0.9.1/assets/hud/KotoHud.addon64' -Algorithm SHA256).Hash.ToLower() -ne '66b71fc4f8b6a55685980a6b3f0af6c229eca7439b7f09ad4ee8fc2110faa1f8') { throw 'HUD hash mismatch' }
+      - name: Install dependencies
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m pip install -r requirements-sco.txt
+      - name: Run all launcher tests on Windows
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m unittest discover -s tests -v
+      - name: Build portable launcher
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m PyInstaller --noconfirm --onefile --windowed --additional-hooks-dir packaging-hooks --name SCO-KOTO-0.9.2-preview --icon assets/sco.ico --add-data "assets;assets" sco_launcher.py
+      - name: Package candidate only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force candidate,portable | Out-Null
+          $source = 'build/SCO-KOTO-0.9.1'
+          Copy-Item "$source/dist/SCO-KOTO-0.9.2-preview.exe" portable/
+          Copy-Item "$source/README-0.9.2.md" portable/
+          Compress-Archive portable/* candidate/SCO-KOTO-EDITION-0.9.2-preview-Windows.zip
+          Remove-Item "$source/dist","$source/build" -Recurse -Force
+          Get-ChildItem $source -Directory -Recurse -Filter __pycache__ | Remove-Item -Recurse -Force
+          Get-ChildItem $source -Filter '*.spec' | Remove-Item
+          Compress-Archive $source candidate/SCO-KOTO-EDITION-0.9.2-preview-Sources.zip
+          Copy-Item "$source/README-0.9.2.md" candidate/
+          Get-ChildItem candidate -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content candidate/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sco-koto-092-preview
+          path: candidate/
+      - name: Publish isolated preview without modifying stable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'sco-koto-v0.9.2-preview-' + $env:GITHUB_RUN_NUMBER
+          $assets = (Get-ChildItem candidate -File).FullName
+          gh release create $tag @assets --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "SCO KOTO 0.9.2 preview - separation des modes" --notes "Candidat experimental. Controle de l'executable Steam en lecture seule, restauration des reglages et retrait de l'addon Koto reconnu. Ne corrige pas encore le crash des profils Steam. Aucun changement du canal de mise a jour signe."
+          if ($LASTEXITCODE -ne 0) { throw 'Preview publication failed' }
