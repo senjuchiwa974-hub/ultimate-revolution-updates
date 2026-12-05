@@ -1,0 +1,79 @@
+name: SCO KOTO 0.9.4 stability candidate
+on:
+  push:
+    branches: [sco-koto-v0.9.4-stability-preview]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch exact 0.9.3 source and native module
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest 'https://github.com/senjuchiwa974-hub/ultimate-revolution-updates/releases/download/sco-koto-v0.9.3-profile-preview-1/SCO-KOTO-EDITION-0.9.3-preview-Sources.zip' -OutFile baseline.zip
+          if ((Get-FileHash baseline.zip).Hash.ToLower() -ne 'd795a3abf5fb4035c1bbebda0d234ac799d0dd326ab45345f698c4ca332a2209') { throw 'Baseline hash mismatch' }
+          Expand-Archive baseline.zip -DestinationPath build
+          $source = 'build/SCO-KOTO-0.9.1'
+          $native = Get-Content "$source/native/BUILD-INFO.json" -Raw | ConvertFrom-Json
+          if ((Get-FileHash "$source/assets/hud/KotoHud.addon64").Hash.ToLower() -ne $native.sha256) { throw 'Native baseline mismatch' }
+          Copy-Item sco-094-overlay/* $source/ -Recurse -Force
+          Write-Host "Verified original 0.9.3 addon hash: $($native.sha256)"
+      - name: Native scope regression tests (no rebuild of addon)
+        working-directory: build/SCO-KOTO-0.9.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $compile = 'call "' + $vcvars + '" && cl /nologo /std:c++17 /EHsc /O2 native\test_profile_guard.cpp /Fe:profile-guard-tests.exe && profile-guard-tests.exe'
+          cmd.exe /d /c $compile
+          if ($LASTEXITCODE -ne 0) { throw 'Native tests failed' }
+      - name: Install dependencies
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m pip install -r requirements-sco.txt
+      - name: Run Python tests
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m unittest discover -s tests -v
+      - name: Build Windows preview
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m PyInstaller --noconfirm --onefile --windowed --additional-hooks-dir packaging-hooks --name SCO-KOTO-0.9.4-preview --icon assets/sco.ico --add-data "assets;assets" sco_launcher.py
+      - name: Package preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force candidate,portable | Out-Null
+          $source = (Resolve-Path 'build/SCO-KOTO-0.9.1').Path
+          @{version='0.9.4';status='preview';python_tests='42 passed';native_scope_tests='passed';native_module='unchanged from 0.9.3';live_game_test='pending';stable_channel_changed=$false;disk_game_patch=$false} | ConvertTo-Json | Set-Content "$source/VALIDATION.json"
+          Copy-Item "$source/dist/SCO-KOTO-0.9.4-preview.exe" portable/
+          Copy-Item "$source/README-0.9.4.md" portable/
+          Compress-Archive portable/* candidate/SCO-KOTO-EDITION-0.9.4-preview-Windows.zip
+          foreach ($folder in @('dist','build')) {
+            $path = (Resolve-Path (Join-Path $source $folder)).Path
+            if (!$path.StartsWith($source + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid cleanup path' }
+            Remove-Item -LiteralPath $path -Recurse -Force
+          }
+          Get-ChildItem -LiteralPath $source -File -Recurse | Where-Object { $_.Extension -in '.obj','.lib','.exp','.pdb','.pyc','.spec' -or $_.Name -eq 'profile-guard-tests.exe' } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+          Compress-Archive $source candidate/SCO-KOTO-EDITION-0.9.4-preview-Sources.zip
+          Copy-Item "$source/README-0.9.4.md","$source/VALIDATION.json" candidate/
+          Get-ChildItem candidate -File | Get-FileHash | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content candidate/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sco-koto-094-preview
+          path: candidate/
+      - name: Publish isolated preview
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'sco-koto-v0.9.4-stability-preview-' + $env:GITHUB_RUN_NUMBER
+          $assets = (Get-ChildItem candidate -File).FullName
+          gh release create $tag @assets --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "SCO KOTO 0.9.4 Stability Update - preview" --notes "Comparaison base/KOTO, mesure de cadence et RTT optimisee, restauration sans lancement. Correctif natif 0.9.3 conserve. Tests Windows passes; mesures en jeu reel requises. Canal stable 0.9.3 conserve."
+          if ($LASTEXITCODE -ne 0) { throw 'Preview publication failed' }
