@@ -3,8 +3,8 @@ import json
 
 PRODUCT = 'SCO KOTO EDITION'
 PRODUCT_ID = 'sco-koto-edition'
-VERSION = '0.9.2'
-SEQUENCE = 10
+VERSION = '0.9.3'
+SEQUENCE = 11
 REPOSITORY = 'senjuchiwa974-hub/ultimate-revolution-updates'
 FEED_URL = f'https://github.com/{REPOSITORY}/releases/download/sco-koto-stable/sco-koto-latest.json'
 ENTRY = 'SCO-KOTO.exe'

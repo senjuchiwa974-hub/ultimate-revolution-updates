@@ -2,14 +2,14 @@
 [Setup]
 AppId={{E59AC129-9D8F-4F62-B6EF-F342EF582AF7}
 AppName=SCO KOTO EDITION
-AppVersion=0.9.2
+AppVersion=0.9.3
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 DefaultDirName={localappdata}\Programs\SCO KOTO EDITION
 DefaultGroupName=SCO KOTO EDITION
 DisableProgramGroupPage=yes
 OutputDir={#Destination}
-OutputBaseFilename=SCO-KOTO-EDITION-0.9.2-Setup
+OutputBaseFilename=SCO-KOTO-EDITION-0.9.3-Setup
 SetupIconFile=assets\sco.ico
 UninstallDisplayIcon={app}\SCO KOTO EDITION.exe
 Compression=lzma2

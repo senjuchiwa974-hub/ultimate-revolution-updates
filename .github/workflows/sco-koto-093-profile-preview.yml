@@ -1,0 +1,81 @@
+name: SCO KOTO 0.9.3 Steam profile guard preview
+on:
+  push:
+    branches: [sco-koto-v0.9.3-profile-preview]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch verified 0.9.1 source baseline
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest 'https://github.com/senjuchiwa974-hub/ultimate-revolution-updates/releases/download/sco-koto-v0.9.1/SCO-KOTO-EDITION-0.9.1-Sources.zip' -OutFile baseline.zip
+          if ((Get-FileHash baseline.zip -Algorithm SHA256).Hash.ToLower() -ne 'e385afaccdad487e1ebbde07421975a396953a3754c9249549d28cfa987282f7') { throw 'Baseline hash mismatch' }
+          Expand-Archive baseline.zip -DestinationPath build
+          Copy-Item sco-092-overlay/* build/SCO-KOTO-0.9.1/ -Recurse -Force
+      - name: Native Windows compatibility tests and addon build
+        working-directory: build/SCO-KOTO-0.9.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio C++ tools missing' }
+          $vcvars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $compile = 'call "' + $vcvars + '" && cl /nologo /std:c++17 /EHsc /O2 native\test_profile_guard.cpp /Fe:profile-guard-tests.exe && profile-guard-tests.exe && call Compiler-Addon.cmd'
+          cmd.exe /d /c $compile
+          if ($LASTEXITCODE -ne 0) { throw 'Native tests or compilation failed' }
+          $native = Get-Item 'assets/hud/KotoHud.addon64'
+          $hash = (Get-FileHash $native.FullName -Algorithm SHA256).Hash.ToLower()
+          if ($hash -eq '66b71fc4f8b6a55685980a6b3f0af6c229eca7439b7f09ad4ee8fc2110faa1f8') { throw 'Original addon was not rebuilt' }
+          @{file='assets/hud/KotoHud.addon64';sha256=$hash;bytes=$native.Length;target='Windows x64';sdk='ReShade 6.8.0';native_guard_test='passed';game_test='pending'} | ConvertTo-Json | Set-Content native/BUILD-INFO.json
+      - name: Install dependencies
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m pip install -r requirements-sco.txt
+      - name: Run all launcher regression tests
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m unittest discover -s tests -v
+      - name: Build portable launcher
+        working-directory: build/SCO-KOTO-0.9.1
+        run: python -m PyInstaller --noconfirm --onefile --windowed --additional-hooks-dir packaging-hooks --name SCO-KOTO-0.9.3-preview --icon assets/sco.ico --add-data "assets;assets" sco_launcher.py
+      - name: Package experimental candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force candidate,portable | Out-Null
+          $source = (Resolve-Path 'build/SCO-KOTO-0.9.1').Path
+          @{version='0.9.3';status='preview';native_boundary_and_scope_tests='passed';python_tests='passed';game_test='pending';stable_channel_changed=$false;disk_game_patch=$false} | ConvertTo-Json | Set-Content "$source/VALIDATION.json"
+          Copy-Item "$source/dist/SCO-KOTO-0.9.3-preview.exe" portable/
+          Copy-Item "$source/README-0.9.3.md" portable/
+          Compress-Archive portable/* candidate/SCO-KOTO-EDITION-0.9.3-preview-Windows.zip
+          foreach ($folder in @('dist','build')) {
+            $path = (Resolve-Path (Join-Path $source $folder)).Path
+            if (!$path.StartsWith($source + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid cleanup path' }
+            Remove-Item -LiteralPath $path -Recurse -Force
+          }
+          Get-ChildItem -LiteralPath $source -File -Recurse | Where-Object { $_.Extension -in '.obj','.lib','.exp','.pdb','.pyc','.spec' -or $_.Name -eq 'profile-guard-tests.exe' } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+          Compress-Archive $source candidate/SCO-KOTO-EDITION-0.9.3-preview-Sources.zip
+          Copy-Item "$source/README-0.9.3.md","$source/VALIDATION.json","$source/native/BUILD-INFO.json" candidate/
+          Get-ChildItem candidate -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content candidate/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sco-koto-093-profile-preview
+          path: candidate/
+      - name: Publish isolated preview, not stable
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'sco-koto-v0.9.3-profile-preview-' + $env:GITHUB_RUN_NUMBER
+          $assets = (Get-ChildItem candidate -File).FullName
+          gh release create $tag @assets --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --prerelease --latest=false --title "SCO KOTO 0.9.3 preview - profils Steam" --notes "Protection experimentale reservee a Koto Edition. Aucun patch du fichier NSUNSC.exe et aucune deuxieme installation Steam. Tests Windows natifs et Python valides; test de salon reel encore requis. Canal stable conserve."
+          if ($LASTEXITCODE -ne 0) { throw 'Preview publication failed' }

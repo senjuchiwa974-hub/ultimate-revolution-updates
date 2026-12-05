@@ -40,11 +40,13 @@ class Launcher(tk.Tk):
         self.session_deadline = 0
         self.free_mouse = tk.BooleanVar(value=True)
         self.background = tk.BooleanVar(value=True)
+        self.profile_guard = tk.BooleanVar(value=True)
         self.features_path = self.root_dir / 'user' / 'hud-options.json'
         try:
             options = json.loads(self.features_path.read_text())
             self.free_mouse.set(options.get('free_mouse', True) is not False)
             self.background.set(options.get('background', True) is not False)
+            self.profile_guard.set(options.get('profile_guard', True) is not False)
         except (OSError, ValueError, AttributeError):
             pass
         self.sync_path = self.root_dir / 'user' / 'display-sync.json'
@@ -97,12 +99,13 @@ class Launcher(tk.Tk):
         self.label(bar,'Patch note',18,INK,family=self.display_font).pack(side='left')
         self.button(bar,'Retour',self.home).pack(side='right')
         self.label(self.body,'Version '+VERSION,13,RED).pack(anchor='w',pady=(12,3))
-        self.label(self.body,'Modes separes : aucun patch disque NSUNSC.exe. Le correctif des profils Steam reste a valider.',10,MUTED,wraplength=500).pack(anchor='w',pady=(0,3))
+        self.label(self.body,'Profils Steam : protection experimentale en session KOTO. Aucun patch disque NSUNSC.exe.',10,MUTED,wraplength=500).pack(anchor='w',pady=(0,3))
         self.label(self.body,'HUD : FPS, ping, ms/image, retard des commandes (— tant que non mesuré). ReShade 6.8.0 avec extensions requis pour le module natif.',11,wraplength=500).pack(anchor='w',pady=(0,4))
         tk.Checkbutton(self.body, text='Synchronisation verticale', variable=self.sync,
                        bg=BG, command=self.save_sync).pack(anchor='w', pady=(0,6))
         tk.Checkbutton(self.body, text='Souris libre entre les écrans', variable=self.free_mouse, bg=BG, command=self.save_features).pack(anchor='w')
         tk.Checkbutton(self.body, text='Continuer en arrière-plan (addon natif, expérimental)', variable=self.background, bg=BG, command=self.save_features).pack(anchor='w')
+        tk.Checkbutton(self.body,text='Protection experimentale des profils Steam',variable=self.profile_guard,bg=BG,command=self.save_features).pack(anchor='w')
         self.button(self.body,'Ouvrir les journaux de diagnostic',self.open_diagnostics).pack(anchor='w',pady=4)
         actions=tk.Frame(self.body,bg=BG)
         actions.pack(anchor='w')
@@ -114,7 +117,7 @@ class Launcher(tk.Tk):
 
     def save_features(self):
         try:
-            atomic_json(self.features_path, {'free_mouse':self.free_mouse.get(),'background':self.background.get()})
+            atomic_json(self.features_path, {'free_mouse':self.free_mouse.get(),'background':self.background.get(),'profile_guard':self.profile_guard.get()})
         except OSError as error:
             messagebox.showerror(PRODUCT,str(error))
 
@@ -171,7 +174,7 @@ class Launcher(tk.Tk):
             self.session_seen=False
             self.session_deadline=time.monotonic()+120
             self.monitor.start(game)
-            self.status.set('Koto Edition - HUD en jeu' if native else 'Koto Edition - HUD externe')
+            self.status.set('Koto Edition - attente de confirmation du module natif' if native else 'Koto Edition - HUD externe, protection profils inactive')
         except (OSError,ValueError,RuntimeError) as error:
             messagebox.showerror(PRODUCT,str(error))
 

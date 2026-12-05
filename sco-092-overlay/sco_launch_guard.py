@@ -34,6 +34,11 @@ def guard_game(executable, *, koto=False, running=lambda: False):
     return value
 
 
+def owned_addon_shas():
+    bundled = Path(__file__).parent / 'assets' / 'hud' / 'KotoHud.addon64'
+    return OWNED_ADDON_SHA256 | ({digest(bundled)} if bundled.is_file() else set())
+
+
 def disable_koto_hud(executable, *, running=lambda: False):
     """Remove only an unchanged, recognized Koto addon (reinstalled from assets).
 
@@ -45,11 +50,11 @@ def disable_koto_hud(executable, *, running=lambda: False):
     target = Path(executable).parent / 'KotoHud.addon64'
     if not target.exists() and not target.is_symlink():
         return False
-    if target.is_symlink() or not target.is_file() or digest(target) not in OWNED_ADDON_SHA256:
+    if target.is_symlink() or not target.is_file() or digest(target) not in owned_addon_shas():
         raise ValueError('Addon Koto inconnu : aucun fichier supprime. Verifie le dossier du jeu ; le lancement direct Steam reste disponible.')
     if running():
         raise RuntimeError('Connections vient de demarrer : le module Koto est conserve.')
-    if digest(target) not in OWNED_ADDON_SHA256:
+    if digest(target) not in owned_addon_shas():
         raise ValueError('Addon Koto modifie pendant la verification : retrait annule.')
     target.unlink()
     return True
